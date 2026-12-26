@@ -2,9 +2,6 @@ package com.l13962204587.recruitinteractionfix;
 
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -26,30 +23,18 @@ public final class RecruitInteractionFix {
 
         @SubscribeEvent
         public static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-            if (isRecruit(event.getTarget()) && !event.getEntity().isCrouching()) {
-                event.setCancellationResult(InteractionResult.SUCCESS);
-                event.setCanceled(true);
-            }
-        }
+            Entity target = event.getTarget();
+            if (!isRecruit(target)) return;
 
-        @SubscribeEvent
-        public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
-            if (isRecruit(event.getTarget()) && !event.getEntity().isCrouching()) {
-                event.setCancellationResult(InteractionResult.SUCCESS);
-                event.setCanceled(true);
+            // Non-sneaking right-clicks must never issue recruit orders.
+            // Sneaking right-clicks are delegated to the entity's original interaction
+            // method, then the event is marked successful so the held item is not used.
+            if (event.getEntity().isCrouching()) {
+                target.interact(event.getEntity(), event.getHand());
             }
-        }
 
-        @SubscribeEvent
-        public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
-            Player player = event.getEntity();
-            if (!player.isCrouching()) return;
-
-            HitResult hit = player.pick(6.0D, 0.0F, false);
-            if (hit instanceof EntityHitResult entityHit && isRecruit(entityHit.getEntity())) {
-                event.setCancellationResult(InteractionResult.SUCCESS);
-                event.setCanceled(true);
-            }
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            event.setCanceled(true);
         }
 
         private static boolean isRecruit(Entity entity) {
