@@ -83,7 +83,9 @@ public final class RecruitInteractionFix {
 
             Camera camera = minecraft.gameRenderer.getMainCamera();
             Vec3 start = camera.getPosition();
-            Vec3 end = start.add(camera.getLookVector().scale(200.0D));
+            var cameraLook = camera.getLookVector();
+            Vec3 direction = new Vec3(cameraLook.x(), cameraLook.y(), cameraLook.z());
+            Vec3 end = start.add(direction.scale(200.0D));
 
             HitResult hit = minecraft.level.clip(new ClipContext(
                     start,
