@@ -1,16 +1,13 @@
 package com.l13962204587.recruitinteractionfix;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Camera;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.level.ClipContext;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
@@ -60,11 +57,9 @@ public final class RecruitInteractionFix {
     }
 
     /**
-     * Recruits originally calculates the Move! button's enabled state once, when
-     * the command screen opens, using Player#pick(). That follows the player
-     * entity's rotation, which can differ from the actual camera direction in
-     * third-person camera mods/modes. Refresh the block ray from the rendered
-     * camera every frame and keep the button state in sync with that ray.
+     * Keep Recruits' Move! availability synchronized with the PLAYER ENTITY's
+     * own view direction. Player#pick uses the player's yaw/pitch (not the
+     * third-person camera orientation), which is exactly the desired behavior.
      */
     @EventBusSubscriber(modid = MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
     public static final class CommandScreenHandler {
@@ -81,23 +76,19 @@ public final class RecruitInteractionFix {
             Player player = minecraft.player;
             if (player == null || minecraft.level == null) return;
 
-            Camera camera = minecraft.gameRenderer.getMainCamera();
-            Vec3 start = camera.getPosition();
-            var cameraLook = camera.getLookVector();
-            Vec3 direction = new Vec3(cameraLook.x(), cameraLook.y(), cameraLook.z());
-            Vec3 end = start.add(direction.scale(200.0D));
-
-            HitResult hit = minecraft.level.clip(new ClipContext(
-                    start,
-                    end,
-                    ClipContext.Block.OUTLINE,
-                    ClipContext.Fluid.NONE,
-                    player
-            ));
-
-            BlockHitResult blockHit = hit.getType() == HitResult.Type.BLOCK
-                    ? (BlockHitResult) hit
+            // Match Recruits' own getBlockPos() implementation exactly:
+            // a 200-block ray using the player entity's rotation.
+            HitResult hit = player.pick(200.0D, 1.0F, true);
+            BlockPos rayBlockPos = hit != null && hit.getType() == HitResult.Type.BLOCK
+                    ? ((BlockHitResult) hit).getBlockPos()
                     : null;
+
+            try {
+                var rayBlockPosField = screen.getClass().getField("rayBlockPos");
+                rayBlockPosField.set(screen, rayBlockPos);
+            } catch (ReflectiveOperationException ignored) {
+                return;
+            }
 
             boolean hasActiveGroup = false;
             AbstractWidget moveButton = null;
@@ -114,16 +105,8 @@ public final class RecruitInteractionFix {
                 }
             }
 
-            try {
-                var rayBlockPosField = screen.getClass().getField("rayBlockPos");
-                rayBlockPosField.set(screen, blockHit == null ? null : blockHit.getBlockPos());
-            } catch (ReflectiveOperationException ignored) {
-                // If the Recruits screen changes its field visibility/name, still
-                // update the visible button below rather than crashing the client.
-            }
-
             if (moveButton != null) {
-                moveButton.active = hasActiveGroup && blockHit != null;
+                moveButton.active = hasActiveGroup && rayBlockPos != null;
             }
         }
     }
